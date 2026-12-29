@@ -77,6 +77,19 @@ There is one entry per change, added in the same commit as the change.
 - **Note:** a recording embeds the start state of the human clip, which is restricted
   data. An existing recording is replaced.
 
+### 5. The evaluation page says what the code does
+
+- **What:** `docs/evaluation.rst` is rewritten for the changes above. It no longer
+  describes `--eval_diagonal`, a final-checkpoint-only mode, AP, BWT, forgetting and
+  plasticity, none of which exist in the code. Its section on
+  `scripts/generate_model_bk2.py` is left as it was (see pull request #18).
+- **Why:** the documented command stopped on an unknown option.
+- **Handbook decision:** none; the disagreements are listed in its page
+  `background/mariha.md`.
+- **Files:** `docs/evaluation.rst`, `docs/api/eval.rst`, `mariha/eval/__init__.py`
+  (docstring).
+- **Tested:** read against `scripts/evaluate.py`, and the page parses as reStructuredText.
+
 ## Left for later
 
 Each of these needs a decision in the study's handbook first.
@@ -87,6 +100,13 @@ Each of these needs a decision in the study's handbook first.
   presses of the participant, which MariHA does not read.
 
 ## Seen, not changed
+
+- `mariha/rl/tests/test_sac_integration.py` fails at `af6065b` as well: its made-up
+  logger does not accept the `display` argument of `store()`. All other tests pass.
+
+- `--eval_diagonal`, AP, BWT or forgetting are still mentioned in `README.md`,
+  `docs/getting_started.rst`, `docs/adding_an_agent.md`, `docs/architecture.rst`
+  and the docstring of `mariha/rl/random/agent.py`.
 
 - Open pull request #18 rewrites parts of `scripts/generate_model_bk2.py`. This branch
   does not touch that file.

@@ -1,8 +1,8 @@
 mariha.eval
 ===========
 
-Evaluation utilities: CL metrics computed from the performance matrix
-rows, per-episode behavioral statistics, and the rollout runner.
+Evaluation utilities: time limits, the metadata of the results matrices, the
+table with one row per attempt, and the rollout runner.
 
 .. seealso:: :doc:`/evaluation` — protocol, output format, and metric definitions.
 

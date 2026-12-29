@@ -1,9 +1,9 @@
 """Evaluation utilities for MariHA.
 
 - :mod:`mariha.eval.limits` — time limits set by scene, from one participant's attempts.
-- :mod:`mariha.eval.metrics` — CL metric formulas (AP, BWT, forgetting, plasticity)
-  and behavioral metric aggregation.
-- :mod:`mariha.eval.runner` — run a trained SAC agent on a scene, discover checkpoints.
+- :mod:`mariha.eval.metrics` — scene and run metadata, and the table with one row per
+  attempt.
+- :mod:`mariha.eval.runner` — run an agent on a scene, record it, discover checkpoints.
 
 See ``scripts/evaluate.py`` for the full CLI evaluation pipeline.
 """

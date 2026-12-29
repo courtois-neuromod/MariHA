@@ -1,114 +1,96 @@
 Evaluation
 ==========
 
-MariHA's evaluation suite measures both standard CL metrics and
-Mario-specific behavioral metrics.
+``mariha-evaluate`` plays the checkpoints of a training run on the scenes of
+the subject's curriculum, with learning frozen, and saves how each attempt
+went.
 
 Protocol
 --------
 
 Evaluation uses the **same scenes as training**.  For each unique scene in
-the subject's curriculum, the first ``EpisodeSpec`` is used as the
-canonical eval episode — the same starting state file and frame budget
-that were used during training.
+the subject's curriculum, the first ``EpisodeSpec`` whose ``.state`` file is
+on the machine is the eval episode: every attempt at that scene starts from
+that state file.
 
-Two evaluation modes are available:
-
-**Final-only** (default, fast)
-    Load the final checkpoint (highest task index found), run ``n_episodes``
-    per scene, compute AP and behavioral metrics.
-    ~1600 episodes for 313 scenes × 5 episodes.
-
-**Diagonal** (``--eval_diagonal``, slower)
-    Additionally load the per-task checkpoint for each scene and evaluate
-    it on that scene.  Enables BWT, forgetting, and plasticity metrics.
-    ~3200 episodes total for 313 scenes.
-
-Running evaluation
-------------------
+Every checkpoint found for the run (one per task, i.e. per BIDS run) plays
+every scene ``n_episodes`` times with the greedy policy.  The cost is
+therefore checkpoints × scenes × episodes: about 156,000 episodes for 100
+checkpoints, 313 scenes and 5 episodes.  ``--max_checkpoints`` and
+``--max_scenes`` keep only the first ones, for a quick check.
 
 .. code-block:: bash
 
    mariha-evaluate \
      --subject     sub-01 \
-     --agent       ewc \
+     --agent       sac \
+     --cl_method   ewc \
      --run_prefix  20260322_120000_seed0 \
-     --n_episodes  5 \
-     --eval_diagonal
+     --n_episodes  5
 
 The ``run_prefix`` is the timestamp + seed string from the training run
 (printed to the console at training start and used to name log
-directories).
+directories).  Omit ``--cl_method`` for a run trained without one.
+
+How long an attempt may last
+----------------------------
+
+An attempt ends when the scene is cleared, when Mario dies, or at the limit
+set by ``--limit``:
+
+``human`` (default)
+    The time the human took on that very clip.  An agent that is a little
+    slower than the human counts as failing, and where the human died early
+    the agent gets only the time until that death.
+
+``scene``
+    One limit per scene: ``--limit_multiplier`` (default 3) times the
+    ``--limit_quantile`` (default 0.95) of the durations of the attempts that
+    the **same subject** completed at that scene.  It needs all the events
+    tables of the subject (``sub-XX/ses-*/func``), and stops when one is
+    missing or when the subject never completed one of the scenes.  See
+    :mod:`mariha.eval.limits`.
+
+Limits differ between subjects: compare clear rates within a subject.
 
 Output
 ------
 
 Results are saved to
-``experiments/{subject}/{method}/{run_prefix}/eval_results.json``:
-
-.. code-block:: json
-
-   {
-     "metadata": {
-       "subject": "sub-01",
-       "cl_method": "ewc",
-       "n_episodes": 5,
-       "n_scenes": 313,
-       "eval_diagonal": true
-     },
-     "cl_metrics": {
-       "AP":            12.4,
-       "AP_std":         8.1,
-       "BWT":           -3.2,
-       "forgetting":     3.2,
-       "plasticity":    18.6,
-       "per_scene_final": { "w1l1s0": 15.3, ... },
-       "per_scene_peak":  { "w1l1s0": 17.1, ... }
-     },
-     "behavioral_summary": {
-       "clear_rate":        0.42,
-       "mean_x_traveled":  210.3,
-       "mean_score_gained":  840,
-       "death_rate":         0.31
-     },
-     "per_scene_behavioral": { ... }
-   }
-
-Metric definitions
-------------------
-
-CL metrics
-~~~~~~~~~~
-
-Let :math:`R[i][j]` be the return on scene :math:`j` evaluated with the
-checkpoint saved after training on task :math:`i`.
+``experiments/{subject}/{run_label}/{run_prefix}/eval_results.json``, where
+``run_label`` is ``{agent}_{cl_method}``, or ``{agent}`` without a CL method
+(``--output`` overrides the path):
 
 .. list-table::
-   :widths: 20 80
+   :widths: 25 75
    :header-rows: 1
 
-   * - Metric
-     - Formula
-   * - **AP** (Average Performance)
-     - :math:`\frac{1}{N} \sum_j R[\text{final}][j]` — mean return across
-       all scenes with the final model.  The primary summary metric.
-   * - **BWT** (Backward Transfer)
-     - :math:`\frac{1}{N-1} \sum_{j<N} \bigl(R[\text{final}][j] - R[j][j]\bigr)`
-       — how final performance differs from peak performance on past tasks.
-       Negative = forgetting; positive = positive backward transfer (rare).
-   * - **Forgetting**
-     - :math:`\max(0, -\text{BWT})` — unsigned catastrophic forgetting score.
-   * - **Plasticity**
-     - :math:`R[N][N]` — performance on the last task right after training
-       on it.  Measures the agent's ability to learn new tasks without
-       interference.
+   * - Key
+     - Content
+   * - ``metadata``
+     - The settings: subject, agent, CL method, run, episodes, limit, and how
+       many scenes, checkpoints and runs there are.
+   * - ``returns_matrix``
+     - ``[run_index][scene_id]``: mean return over the attempts.
+   * - ``behavioral_matrix``
+     - ``[run_index][scene_id]``: the behavioral metrics below.
+   * - ``scene_metadata``
+     - Per scene: the run of its first exposure, its level, its number of clips.
+   * - ``run_metadata``
+     - Per run: its id, session, phase, levels, and numbers of scenes and clips.
 
-.. note::
-   BWT and forgetting require ``--eval_diagonal``.  Without it, only AP,
-   AP_std, and per-scene final performance are reported.
+``run_index`` is the position of a run in the curriculum, and names the
+checkpoint saved after training on it.
+
+Next to it, ``eval_results_attempts.tsv`` has **one row per attempt**:
+``run_index``, ``scene_id``, ``clip_code``, ``attempt``, ``outcome``,
+``lives_lost``, ``frames``, ``human_frames`` (the time the human took on that
+clip), ``frame_limit``, and the two scores, ``cleared`` (within the limit) and
+``within_human_time``.  Read ``clip_code`` as text, or its leading zeros are
+lost.
 
 Behavioral metrics
-~~~~~~~~~~~~~~~~~~
+------------------
 
 Derived from :class:`~mariha.env.scene.EpisodeStats` (collected during
 eval rollouts):
@@ -120,30 +102,43 @@ eval rollouts):
    * - Metric
      - Description
    * - **clear_rate**
-     - Fraction of episodes where Mario reached the scene exit point.
-       The most interpretable performance metric.
+     - Fraction of attempts where Mario reached the scene exit point within
+       the limit.
+   * - **clear_rate_within_human_time**
+     - Fraction of attempts where he did so within the time the human took on
+       that clip.  Equal to ``clear_rate`` with ``--limit human``, and the one
+       to compare between evaluations made with different limits.
    * - **mean_x_traveled**
-     - Mean absolute X-distance covered per episode.  Partial credit
+     - Mean net X-distance covered per attempt.  Partial credit
        for how far the agent progressed even without completing the scene.
    * - **mean_score_gained**
-     - Mean game score delta per episode.
+     - Mean game score delta per attempt.
    * - **death_rate**
-     - Fraction of episodes ending in Mario's death (lives lost).
+     - Fraction of attempts ending in Mario's death (lives lost).
 
-Relationship to CL performance matrix
----------------------------------------
+Continual-learning metrics
+--------------------------
 
-The full CL performance matrix :math:`R[i][j]` (``N × N`` for ``N``
-scenes) is never fully computed — for 313 scenes this would require
-313 × 313 × 5 = ~490k evaluation episodes.  Instead:
+Average performance, backward transfer, forgetting and plasticity are **not
+computed**.  A task is a BIDS run and scenes recur across runs, so the
+return on a scene reflects all of its earlier exposures and these metrics
+partly lose their usual meaning.  The full matrix is saved instead, with the
+metadata needed to derive whichever metric an analysis calls for
+(see :mod:`mariha.eval.metrics`).
 
-* The **final row** :math:`R[\text{final}][j]` is computed for all ``j``
-  using the final checkpoint (``final_only`` mode).
-* The **diagonal** :math:`R[j][j]` is computed by loading the per-task
-  checkpoint ``task_j`` and evaluating on scene ``j`` only
-  (``diagonal`` mode).
+Recording the scored attempts
+-----------------------------
 
-This yields AP, BWT, and forgetting without evaluating the full matrix.
+With ``--record_dir DIR``, every scored attempt is saved as one ``.bk2``:
+
+.. code-block:: text
+
+   DIR/task-{run_index}/try-{attempt}/sub-01/ses-001/gamelogs/
+     sub-01_ses-001_task-mario_run-01_level-w1l1_scene-0_clip-XXXXXXXXXXXXXX.bk2
+
+Each ``try-`` folder is laid out like ``mario.scenes``.  An existing recording
+is replaced.  The recordings embed the start state of the human clip: keep
+them where that dataset may live.
 
 Generating model BK2 replays
 -----------------------------
