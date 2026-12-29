@@ -1,0 +1,39 @@
+# Changes of the branch `dev_mario_skills`
+
+This branch develops, inside MariHA, the scoring rules of the **mario-skills** study
+(`mario-skills.paper` and its handbook, `mario-skills.handbook`). It is long-lived and
+meant to be merged into `main` in bulk; this file is the draft of the merge request.
+
+Every change of behaviour is an **option whose default keeps what MariHA does today**.
+There is one entry per change, added in the same commit as the change.
+
+## Changes
+
+### 1. `evaluate.py` no longer opens two emulators
+
+- **What:** the env that `scripts/evaluate.py` builds to give the agents their
+  observation and action spaces is closed before the first scene is played.
+- **Why:** stable-retro allows one emulator per process. The env stayed open while
+  `eval_on_scene` opened its own, so the script stopped at the first scene with
+  `RuntimeError: Cannot create multiple emulator instances per process`
+  (seen at `af6065b`, with stable-retro as locked in `uv.lock`).
+- **Handbook decision:** none, this is a bug fix. It is the one change without an option.
+- **Flags:** none.
+- **Files:** `scripts/evaluate.py`.
+- **Tested:** on three real scenes with the random agent, which crashed before and
+  completes now, with the same results twice; and with untrained networks of SAC, PPO
+  and DQN, saved as checkpoints, which load and play.
+
+## Left for later
+
+Each of these needs a decision in the study's handbook first.
+
+- A colour observation option in `make_scene_env`.
+- Scoring an agent that has no checkpoint.
+- Two players that never look at the game, as registered agents. One needs the button
+  presses of the participant, which MariHA does not read.
+
+## Seen, not changed
+
+- Open pull request #18 rewrites parts of `scripts/generate_model_bk2.py`. This branch
+  does not touch that file.

@@ -178,43 +178,44 @@ def main() -> None:
         run_id=run_ids[0],
         run_ids=run_ids,
     )
+    # stable-retro allows one emulator per process, and ``eval_on_scene`` opens
+    # its own. Agents only read the observation and action spaces of this env,
+    # which outlive its emulator.
+    dummy_env.close()
 
     returns_matrix: dict[str, dict[str, float]] = {}
     behavioral_matrix: dict[str, dict[str, dict]] = {}
 
-    try:
-        for ci, run_index in enumerate(checkpoint_indexes):
-            ckpt_path = task_checkpoints[run_index]
+    for ci, run_index in enumerate(checkpoint_indexes):
+        ckpt_path = task_checkpoints[run_index]
+        logger.info(
+            "[%d/%d] checkpoint run_index=%d (%s)",
+            ci + 1, len(checkpoint_indexes), run_index, ckpt_path,
+        )
+        agent = _build_eval_agent(
+            agent_name, ckpt_path, dummy_env, run_ids, args,
+        )
+
+        row_returns: dict[str, float] = {}
+        row_behavioral: dict[str, dict] = {}
+        for si, scene_id in enumerate(scenes_to_eval):
+            spec = eval_specs[scene_id]
+            mean_ret, stats = eval_on_scene(
+                agent, scene_id, spec, run_ids,
+                n_episodes=args.n_episodes,
+                scenarios_dir=SCENARIOS_DIR,
+            )
+            row_returns[scene_id] = float(mean_ret)
+            row_behavioral[scene_id] = _aggregate_behavioral(stats)
             logger.info(
-                "[%d/%d] checkpoint run_index=%d (%s)",
-                ci + 1, len(checkpoint_indexes), run_index, ckpt_path,
-            )
-            agent = _build_eval_agent(
-                agent_name, ckpt_path, dummy_env, run_ids, args,
+                "    [%3d/%3d] %s  return=%.2f  clear=%.0f%%",
+                si + 1, len(scenes_to_eval), scene_id,
+                mean_ret,
+                row_behavioral[scene_id].get("clear_rate", 0) * 100,
             )
 
-            row_returns: dict[str, float] = {}
-            row_behavioral: dict[str, dict] = {}
-            for si, scene_id in enumerate(scenes_to_eval):
-                spec = eval_specs[scene_id]
-                mean_ret, stats = eval_on_scene(
-                    agent, scene_id, spec, run_ids,
-                    n_episodes=args.n_episodes,
-                    scenarios_dir=SCENARIOS_DIR,
-                )
-                row_returns[scene_id] = float(mean_ret)
-                row_behavioral[scene_id] = _aggregate_behavioral(stats)
-                logger.info(
-                    "    [%3d/%3d] %s  return=%.2f  clear=%.0f%%",
-                    si + 1, len(scenes_to_eval), scene_id,
-                    mean_ret,
-                    row_behavioral[scene_id].get("clear_rate", 0) * 100,
-                )
-
-            returns_matrix[str(run_index)] = row_returns
-            behavioral_matrix[str(run_index)] = row_behavioral
-    finally:
-        dummy_env.close()
+        returns_matrix[str(run_index)] = row_returns
+        behavioral_matrix[str(run_index)] = row_behavioral
 
     results = {
         "metadata": {
