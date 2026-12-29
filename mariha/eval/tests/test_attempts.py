@@ -19,7 +19,7 @@ def test_two_scores_from_one_attempt():
         EpisodeStats("w1l1s0", cleared=True, steps=101, outcome="completed"),
         EpisodeStats("w1l1s0", steps=50, lives_lost=1),
     ]
-    rows = attempt_rows(4, spec, 100, [s.to_dict() for s in stats])
+    rows = attempt_rows(4, [spec] * 3, [100] * 3, [s.to_dict() for s in stats])
     assert [r["cleared"] for r in rows] == [True, True, False]
     assert [r["within_human_time"] for r in rows] == [True, False, False]
     assert [r["attempt"] for r in rows] == [0, 1, 2]

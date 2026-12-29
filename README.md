@@ -207,7 +207,7 @@ MariHA/
 
 **Episode-driven loop.** Training consumes one `EpisodeSpec` per episode from the curriculum until exhausted, rather than a fixed step budget. This preserves the human-aligned timing of each clip.
 
-**Same scenes for eval.** Evaluation uses the first clip per scene from the training curriculum as the canonical eval episode, enabling direct comparison of training-time performance vs. final-checkpoint performance.
+**Same scenes for eval.** Evaluation uses the first clip per scene from the training curriculum as the canonical eval episode (or one clip per attempt with `--spawns spread`), enabling direct comparison of training-time performance vs. final-checkpoint performance.
 
 ---
 

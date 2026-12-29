@@ -9,9 +9,23 @@ Protocol
 --------
 
 Evaluation uses the **same scenes as training**.  For each unique scene in
-the subject's curriculum, the first ``EpisodeSpec`` whose ``.state`` file is
-on the machine is the eval episode: every attempt at that scene starts from
-that state file.
+the subject's curriculum, an attempt starts from the ``.state`` file of one of
+the subject's clips, chosen by ``--spawns``:
+
+``first`` (default)
+    The first clip of the scene, for every attempt.  The attempts then differ
+    only by what the agent does: a deterministic agent in a deterministic game
+    repeats the same attempt.
+
+``spread``
+    One clip per attempt, spaced evenly over the subject's clips of the scene,
+    in the order they were played.  The clips are the same for every agent and
+    every checkpoint.  A scene with fewer clips than attempts uses each of
+    them more than once.  See :mod:`mariha.eval.spawns`.
+
+Only clips whose ``.state`` file is on the machine are used, with a warning for
+the others: two machines that hold different sessions start from different
+clips.  The agent is always told the task (run) of the first clip of the scene.
 
 Every checkpoint found for the run (one per task, i.e. per BIDS run) plays
 every scene ``n_episodes`` times with the greedy policy.  The cost is
@@ -68,7 +82,7 @@ Results are saved to
    * - Key
      - Content
    * - ``metadata``
-     - The settings: subject, agent, CL method, run, episodes, limit, and how
+     - The settings: subject, agent, CL method, run, episodes, spawns, limit, and how
        many scenes, checkpoints and runs there are.
    * - ``returns_matrix``
      - ``[run_index][scene_id]``: mean return over the attempts.

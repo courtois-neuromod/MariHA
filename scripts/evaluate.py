@@ -45,6 +45,7 @@ from mariha.env.scenario_gen import load_metadata
 from mariha.eval.limits import human_attempts, limits_by_scene, scene_limits, with_limits
 from mariha.eval.metrics import attempt_rows, build_run_metadata, build_scene_metadata
 from mariha.eval.runner import eval_on_scene, find_task_checkpoints
+from mariha.eval.spawns import SPAWNS, spawns_by_scene
 from mariha.utils.logging import EpochLogger
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -91,6 +92,14 @@ def build_eval_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Evaluate only the first N checkpoints, ordered by run_index (debug).",
+    )
+    p.add_argument(
+        "--spawns",
+        choices=SPAWNS,
+        default="first",
+        help="Start of the attempts at a scene: all from the human's first clip there "
+             "(first, default), or each from its own clip, spaced evenly over the "
+             "human's clips of that scene (spread).",
     )
     p.add_argument(
         "--limit",
@@ -184,10 +193,12 @@ def main() -> None:
     scene_metadata = build_scene_metadata(sequence)
     run_metadata = build_run_metadata(sequence)
 
-    eval_specs: dict = {}
+    # One spec per attempt. The task told to the agent is the run where the scene first
+    # appears, whatever the clip: only the start state changes with ``--spawns``.
+    eval_specs = spawns_by_scene(sequence, args.n_episodes, args.spawns)
+    first_run = {}
     for spec in sequence:
-        if spec.scene_id not in eval_specs:
-            eval_specs[spec.scene_id] = spec
+        first_run.setdefault(spec.scene_id, spec.run_id)
 
     # The specs actually played; ``eval_specs`` keeps the human's own times.
     play_specs = eval_specs
@@ -196,7 +207,7 @@ def main() -> None:
             human_attempts(_SCENES_ROOT, args.subject),
             args.limit_quantile, args.limit_multiplier,
         ))
-        play_specs = {s.scene_id: s for s in with_limits(eval_specs.values(), limits)}
+        play_specs = {scene: with_limits(specs, limits) for scene, specs in eval_specs.items()}
 
     scene_meta_emu = load_metadata(SCENARIOS_DIR)
     scenes_to_eval = sorted(eval_specs.keys())
@@ -243,17 +254,20 @@ def main() -> None:
         row_returns: dict[str, float] = {}
         row_behavioral: dict[str, dict] = {}
         for si, scene_id in enumerate(scenes_to_eval):
-            spec = play_specs[scene_id]
+            specs = play_specs[scene_id]
             mean_ret, stats = eval_on_scene(
-                agent, scene_id, spec, run_ids,
+                agent, scene_id, specs, run_ids,
                 n_episodes=args.n_episodes,
+                run_id=first_run[scene_id],
                 scenarios_dir=SCENARIOS_DIR,
                 record_dir=(
                     Path(args.record_dir) / f"task-{run_index}" if args.record_dir else None
                 ),
             )
             row_returns[scene_id] = float(mean_ret)
-            rows = attempt_rows(run_index, spec, eval_specs[scene_id].max_steps, stats)
+            rows = attempt_rows(
+                run_index, specs, [s.max_steps for s in eval_specs[scene_id]], stats
+            )
             attempts.extend(rows)
             row_behavioral[scene_id] = _aggregate_behavioral(stats)
             if rows:
@@ -278,6 +292,7 @@ def main() -> None:
             "run_label": run_label,
             "run_prefix": args.run_prefix,
             "n_episodes": args.n_episodes,
+            "spawns": args.spawns,
             "limit": args.limit,
             "limit_quantile": args.limit_quantile if args.limit == "scene" else None,
             "limit_multiplier": args.limit_multiplier if args.limit == "scene" else None,

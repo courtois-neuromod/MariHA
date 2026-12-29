@@ -90,6 +90,31 @@ There is one entry per change, added in the same commit as the change.
   (docstring).
 - **Tested:** read against `scripts/evaluate.py`, and the page parses as reStructuredText.
 
+### 6. Each attempt can start from its own clip
+
+- **What:** the attempts at a scene can start from different clips of the participant,
+  spaced evenly over the clips of that scene, in the order they were played. The clips
+  are the same for every agent and every checkpoint; nothing is drawn at random.
+- **Why:** all the attempts at a scene start from one saved state, the participant's
+  first clip there, so a clear rate says how often the agent gets through from that one
+  start. When that state is an easy one (Mario already in the air at full speed, past the
+  first gap), every attempt is easy.
+- **Handbook decision:** none yet. It would revise 0022, point 2.
+- **Flags:** `evaluate.py --spawns {first,spread}` (default `first`, as before). The
+  `metadata` of `eval_results.json` gains `spawns`. `eval_on_scene` accepts one episode
+  spec, as before, or one per episode; `attempt_rows` now takes one spec and one human
+  time per attempt.
+- **Files:** `mariha/eval/spawns.py` (new), `mariha/eval/runner.py`,
+  `mariha/eval/metrics.py`, `mariha/eval/__init__.py`, `scripts/evaluate.py`,
+  `docs/evaluation.rst`, `docs/api/eval.rst`, `README.md`.
+- **Tested:** `mariha/eval/tests/test_spawns.py`; on three real scenes with the random
+  agent, default flags give the same table of attempts, byte for byte, and the same JSON
+  but for the new key; with `--spawns spread --limit scene --record_dir`, the five
+  attempts at each scene start from five clips, and each is recorded under its own clip.
+- **Note:** only clips whose `.state` file is on the machine are used, so the clips chosen
+  depend on the sessions that are there. A scene with fewer clips than attempts uses some
+  of them again. The agent is told the task of the scene's first clip in both cases.
+
 ## Left for later
 
 Each of these needs a decision in the study's handbook first.

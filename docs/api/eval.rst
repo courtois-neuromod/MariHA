@@ -22,6 +22,14 @@ mariha.eval.metrics
    :undoc-members:
    :show-inheritance:
 
+mariha.eval.spawns
+------------------
+
+.. automodule:: mariha.eval.spawns
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 mariha.eval.runner
 ------------------
 

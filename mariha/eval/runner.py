@@ -17,10 +17,11 @@ import logging
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from mariha.curriculum.episode import EpisodeSpec
 from mariha.env.continual import make_scene_env
 from mariha.env.scenario_gen import load_metadata
 from mariha.env.base import SCENARIOS_DIR
@@ -77,7 +78,7 @@ def _keep_recording(env, scratch: Path, target: Path) -> None:
 def eval_on_scene(
     agent,
     scene_id: str,
-    eval_spec,
+    eval_spec: Union[EpisodeSpec, Sequence[EpisodeSpec]],
     run_ids: List[str],
     n_episodes: int = 5,
     render_mode: Optional[str] = None,
@@ -91,13 +92,15 @@ def eval_on_scene(
         agent: A :class:`~mariha.benchmark.agent.BenchmarkAgent` instance.
         scene_id: Scene identifier, e.g. ``'w1l1s0'``. Drives the emulator.
         eval_spec: An :class:`~mariha.curriculum.episode.EpisodeSpec`
-            describing the starting state file and step budget.
+            describing the starting state file and step budget, or a sequence
+            of them, one per episode (see :mod:`mariha.eval.spawns`).
         run_ids: Canonical ordered list of all run IDs (task one-hot index).
         n_episodes: Number of episodes to run.
         render_mode: Passed through to the env (``None`` = headless).
         scenarios_dir: Directory containing ``scenes_metadata.json``.
         run_id: Task (run) identifier to tag the eval env with. Defaults to
-            ``eval_spec.run_id`` — the run the clip belongs to.
+            ``eval_spec.run_id`` — the run the clip belongs to (the first clip
+            of a sequence). It is the same for every episode.
         record_dir: If set, every episode is recorded as one ``.bk2``, in
             ``{record_dir}/try-{n}/`` under the name of :func:`recording_name`.
             An existing recording is replaced. ``None`` (default) records nothing.
@@ -113,8 +116,11 @@ def eval_on_scene(
             "Run `mariha-generate-scenarios` first."
         )
     exit_point = scene_meta[scene_id]["exit_point"]
-    if run_id is None:
-        run_id = eval_spec.run_id
+    specs = [eval_spec] * n_episodes if isinstance(eval_spec, EpisodeSpec) else list(eval_spec)
+    if len(specs) != n_episodes:
+        raise ValueError(f"{len(specs)} episode specs for {n_episodes} episodes.")
+    if run_id is None and specs:
+        run_id = specs[0].run_id
 
     # The emulator writes its movies in a scratch folder; finished ones are moved.
     scratch = Path(tempfile.mkdtemp(prefix="mariha-bk2-")) if record_dir else None
@@ -132,11 +138,11 @@ def eval_on_scene(
     stats_list: List[Dict] = []
 
     try:
-        for ep in range(n_episodes):
+        for ep, spec in enumerate(specs):
             if scratch is not None:
                 # Stopping a recording also disarms the emulator: arm it each time.
                 env.unwrapped.auto_record(str(scratch))
-            obs, info = env.reset(episode_spec=eval_spec)
+            obs, info = env.reset(episode_spec=spec)
             one_hot = info["task_one_hot"]
             ep_return = 0.0
             done = False
@@ -149,7 +155,7 @@ def eval_on_scene(
 
             if record_dir is not None:
                 _keep_recording(
-                    env, scratch, Path(record_dir) / f"try-{ep}" / recording_name(eval_spec)
+                    env, scratch, Path(record_dir) / f"try-{ep}" / recording_name(spec)
                 )
 
             returns.append(ep_return)

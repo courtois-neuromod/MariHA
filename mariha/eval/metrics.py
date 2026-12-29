@@ -51,16 +51,16 @@ def build_scene_metadata(
 
 def attempt_rows(
     run_index: int,
-    spec: EpisodeSpec,
-    human_frames: int,
+    specs: Iterable[EpisodeSpec],
+    human_frames: Iterable[int],
     stats_list: Iterable[Dict],
 ) -> List[Dict]:
     """One row per attempt of a checkpoint at a scene, with both scores.
 
     Args:
         run_index: The checkpoint: index of the last run it was trained on.
-        spec: The episode spec that was played; its ``max_steps`` is the limit.
-        human_frames: Frames the human took on that clip.
+        specs: The episode spec of each attempt; its ``max_steps`` is the limit.
+        human_frames: Frames the human took on the clip of each attempt.
         stats_list: ``EpisodeStats.to_dict()`` of each attempt, in order.
 
     Returns:
@@ -76,12 +76,12 @@ def attempt_rows(
             "outcome": stats["outcome"],
             "lives_lost": int(stats["lives_lost"]),
             "frames": int(stats["steps"]),
-            "human_frames": int(human_frames),
+            "human_frames": int(human),
             "frame_limit": int(spec.max_steps),
             "cleared": bool(stats["cleared"]),
-            "within_human_time": bool(stats["cleared"] and stats["steps"] <= human_frames),
+            "within_human_time": bool(stats["cleared"] and stats["steps"] <= human),
         }
-        for attempt, stats in enumerate(stats_list)
+        for attempt, (spec, human, stats) in enumerate(zip(specs, human_frames, stats_list))
     ]
 
 
