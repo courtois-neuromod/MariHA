@@ -36,9 +36,11 @@ import numpy as np
 import mariha.rl  # noqa: F401 — registers all built-in agents
 from mariha.benchmark.config import _default_experiment_dir
 from mariha.benchmark.registry import get_agent_class
+from mariha.curriculum.loader import _SCENES_ROOT
 from mariha.curriculum.sequences import HumanSequence
 from mariha.env.base import SCENARIOS_DIR
 from mariha.env.scenario_gen import load_metadata
+from mariha.eval.limits import human_attempts, limits_by_scene, scene_limits, with_limits
 from mariha.eval.metrics import build_run_metadata, build_scene_metadata
 from mariha.eval.runner import eval_on_scene, find_task_checkpoints
 from mariha.utils.logging import EpochLogger
@@ -87,6 +89,28 @@ def build_eval_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Evaluate only the first N checkpoints, ordered by run_index (debug).",
+    )
+    p.add_argument(
+        "--limit",
+        choices=("human", "scene"),
+        default="human",
+        help="Longest attempt allowed: the time the human took on that clip "
+             "(human, default), or one limit per scene, computed from the attempts "
+             "the same subject completed (scene).",
+    )
+    p.add_argument(
+        "--limit_quantile",
+        type=float,
+        default=0.95,
+        help="With --limit scene: quantile of the durations of the completed "
+             "attempts (default: 0.95).",
+    )
+    p.add_argument(
+        "--limit_multiplier",
+        type=float,
+        default=3.0,
+        help="With --limit scene: the limit is this many times the quantile "
+             "(default: 3).",
     )
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--hidden_sizes", nargs="*", type=int, default=[])
@@ -155,6 +179,15 @@ def main() -> None:
         if spec.scene_id not in eval_specs:
             eval_specs[spec.scene_id] = spec
 
+    # The specs actually played; ``eval_specs`` keeps the human's own times.
+    play_specs = eval_specs
+    if args.limit == "scene":
+        limits = limits_by_scene(scene_limits(
+            human_attempts(_SCENES_ROOT, args.subject),
+            args.limit_quantile, args.limit_multiplier,
+        ))
+        play_specs = {s.scene_id: s for s in with_limits(eval_specs.values(), limits)}
+
     scene_meta_emu = load_metadata(SCENARIOS_DIR)
     scenes_to_eval = sorted(eval_specs.keys())
     if args.max_scenes is not None:
@@ -199,7 +232,7 @@ def main() -> None:
         row_returns: dict[str, float] = {}
         row_behavioral: dict[str, dict] = {}
         for si, scene_id in enumerate(scenes_to_eval):
-            spec = eval_specs[scene_id]
+            spec = play_specs[scene_id]
             mean_ret, stats = eval_on_scene(
                 agent, scene_id, spec, run_ids,
                 n_episodes=args.n_episodes,
@@ -225,6 +258,9 @@ def main() -> None:
             "run_label": run_label,
             "run_prefix": args.run_prefix,
             "n_episodes": args.n_episodes,
+            "limit": args.limit,
+            "limit_quantile": args.limit_quantile if args.limit == "scene" else None,
+            "limit_multiplier": args.limit_multiplier if args.limit == "scene" else None,
             "n_scenes_evaluated": len(scenes_to_eval),
             "n_checkpoints_evaluated": len(checkpoint_indexes),
             "n_runs_in_curriculum": len(run_ids),

@@ -24,6 +24,26 @@ There is one entry per change, added in the same commit as the change.
   completes now, with the same results twice; and with untrained networks of SAC, PPO
   and DQN, saved as checkpoints, which load and play.
 
+### 2. A time limit by scene
+
+- **What:** an attempt can be cut at one limit per scene, `multiplier` times the
+  `quantile` of the durations of the attempts that the same participant completed there.
+- **Why:** with the time the participant took on that very clip, an agent that is a
+  little slower counts as failing, and where the participant died early the agent only
+  gets the time until that death.
+- **Handbook decision:** 0022, points 3 and 7 (nothing is pooled over participants).
+- **Flags:** `evaluate.py --limit {human,scene}` (default `human`, as before),
+  `--limit_quantile` (0.95), `--limit_multiplier` (3). The `metadata` of
+  `eval_results.json` gains `limit`, `limit_quantile` and `limit_multiplier`.
+- **Files:** `mariha/eval/limits.py` (new), `mariha/eval/__init__.py`,
+  `scripts/evaluate.py`, `docs/api/eval.rst`.
+- **Tested:** `mariha/eval/tests/test_limits.py`, on made-up attempts; the limits of
+  sub-01 equal, value for value, the table `pilot-03` of `mario-skills.baselines`; on
+  three real scenes, default flags give the same returns and behavioural matrices as
+  before the change.
+- **Needs:** every events table of the participant (`sub-XX/ses-*/func`). It stops when
+  one is missing, or when the participant never completed one of the scenes.
+
 ## Left for later
 
 Each of these needs a decision in the study's handbook first.
