@@ -61,6 +61,22 @@ There is one entry per change, added in the same commit as the change.
   table, and the two scores are equal with `--limit human`.
 - **Note:** read `clip_code` as text, or its leading zeros are lost.
 
+### 4. The scored attempts can be recorded
+
+- **What:** every scored attempt is saved as one `.bk2`, in
+  `{record_dir}/task-{run_index}/try-{attempt}/`. Each of these folders is laid out like
+  `mario.scenes`, with the file names of `scripts/generate_model_bk2.py`.
+- **Why:** the videos come from the attempts that are scored, never from separate ones.
+- **Handbook decision:** 0022, point 5, and 0020 for the layout.
+- **Flags:** `evaluate.py --record_dir` (default: nothing is recorded), and `record_dir`
+  in `eval_on_scene`.
+- **Files:** `mariha/eval/runner.py`, `mariha/eval/__init__.py`, `scripts/evaluate.py`.
+- **Tested:** `mariha/eval/tests/test_recordings.py`; on twelve real scenes, two
+  checkpoints and three attempts, every recording replays to the logged number of
+  frames and the logged end, and the scores are the same with and without recording.
+- **Note:** a recording embeds the start state of the human clip, which is restricted
+  data. An existing recording is replaced.
+
 ## Left for later
 
 Each of these needs a decision in the study's handbook first.

@@ -14,6 +14,8 @@ SAC, DDQN, PPO, MuZero, RandomAgent, or any custom agent.
 from __future__ import annotations
 
 import logging
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -40,6 +42,33 @@ def _get_episode_stats(env) -> Optional[Dict]:
     return stats.to_dict() if stats is not None else None
 
 
+def recording_name(spec) -> Path:
+    """Where the recording of a clip goes, inside a folder laid out like ``mario.scenes``.
+
+    The file name is the one of ``scripts/generate_model_bk2.py``:
+    ``sub-01/ses-001/gamelogs/sub-01_ses-001_task-mario_run-01_level-w1l1_scene-0_clip-XXXX.bk2``.
+    """
+    level, scene = spec.scene_id.rsplit("s", 1)
+    name = (
+        f"{spec.subject}_{spec.session}_task-mario_run-{spec.run_number:02d}"
+        f"_level-{level}_scene-{int(scene)}_clip-{spec.clip_code}.bk2"
+    )
+    return Path(spec.subject) / spec.session / "gamelogs" / name
+
+
+def _keep_recording(env, scratch: Path, target: Path) -> None:
+    """Close the movie of the attempt that just ended and move it to ``target``."""
+    env.unwrapped.stop_record()
+    movies = list(scratch.glob("*.bk2"))
+    if len(movies) != 1:
+        raise RuntimeError(f"expected one recording for {target.name}, found {len(movies)}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # An earlier recording may be a link into a git annex: replace the link, not
+    # the file it points to.
+    target.unlink(missing_ok=True)
+    shutil.move(str(movies[0]), str(target))
+
+
 # ---------------------------------------------------------------------------
 # Core eval function
 # ---------------------------------------------------------------------------
@@ -54,6 +83,7 @@ def eval_on_scene(
     render_mode: Optional[str] = None,
     scenarios_dir: Path = SCENARIOS_DIR,
     run_id: Optional[str] = None,
+    record_dir: Optional[Path] = None,
 ) -> Tuple[float, List[Dict]]:
     """Run the greedy policy on a single scene.
 
@@ -68,6 +98,9 @@ def eval_on_scene(
         scenarios_dir: Directory containing ``scenes_metadata.json``.
         run_id: Task (run) identifier to tag the eval env with. Defaults to
             ``eval_spec.run_id`` — the run the clip belongs to.
+        record_dir: If set, every episode is recorded as one ``.bk2``, in
+            ``{record_dir}/try-{n}/`` under the name of :func:`recording_name`.
+            An existing recording is replaced. ``None`` (default) records nothing.
 
     Returns:
         A tuple ``(mean_return, stats_list)`` where ``stats_list`` is a list
@@ -83,6 +116,9 @@ def eval_on_scene(
     if run_id is None:
         run_id = eval_spec.run_id
 
+    # The emulator writes its movies in a scratch folder; finished ones are moved.
+    scratch = Path(tempfile.mkdtemp(prefix="mariha-bk2-")) if record_dir else None
+
     env = make_scene_env(
         scene_id=scene_id,
         exit_point=exit_point,
@@ -97,6 +133,9 @@ def eval_on_scene(
 
     try:
         for ep in range(n_episodes):
+            if scratch is not None:
+                # Stopping a recording also disarms the emulator: arm it each time.
+                env.unwrapped.auto_record(str(scratch))
             obs, info = env.reset(episode_spec=eval_spec)
             one_hot = info["task_one_hot"]
             ep_return = 0.0
@@ -107,6 +146,11 @@ def eval_on_scene(
                 obs, reward, terminated, truncated, info = env.step(action)
                 ep_return += reward
                 done = terminated or truncated
+
+            if record_dir is not None:
+                _keep_recording(
+                    env, scratch, Path(record_dir) / f"try-{ep}" / recording_name(eval_spec)
+                )
 
             returns.append(ep_return)
             ep_stats = _get_episode_stats(env)
@@ -122,7 +166,11 @@ def eval_on_scene(
                 ep_stats.get("cleared", "?") if ep_stats else "?",
             )
     finally:
+        if scratch is not None:
+            env.unwrapped.stop_record()
         env.close()
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
 
     mean_return = float(np.mean(returns)) if returns else 0.0
     return mean_return, stats_list

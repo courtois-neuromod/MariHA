@@ -114,6 +114,14 @@ def build_eval_parser() -> argparse.ArgumentParser:
         help="With --limit scene: the limit is this many times the quantile "
              "(default: 3).",
     )
+    p.add_argument(
+        "--record_dir",
+        default=None,
+        help="Record every scored attempt as one .bk2, in "
+             "{record_dir}/task-{run_index}/try-{attempt}/, each laid out like "
+             "mario.scenes. The recordings embed the start state of the human clip: "
+             "keep them where that dataset may live. Nothing is recorded by default.",
+    )
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--hidden_sizes", nargs="*", type=int, default=[])
     p.add_argument("--activation", default="tanh")
@@ -240,6 +248,9 @@ def main() -> None:
                 agent, scene_id, spec, run_ids,
                 n_episodes=args.n_episodes,
                 scenarios_dir=SCENARIOS_DIR,
+                record_dir=(
+                    Path(args.record_dir) / f"task-{run_index}" if args.record_dir else None
+                ),
             )
             row_returns[scene_id] = float(mean_ret)
             rows = attempt_rows(run_index, spec, eval_specs[scene_id].max_steps, stats)
