@@ -44,6 +44,23 @@ There is one entry per change, added in the same commit as the change.
 - **Needs:** every events table of the participant (`sub-XX/ses-*/func`). It stops when
   one is missing, or when the participant never completed one of the scenes.
 
+### 3. One row per attempt, with two scores
+
+- **What:** `evaluate.py` writes a table with one row per attempt next to its JSON
+  (`eval_results_attempts.tsv`, or `<name>_attempts.tsv` with `--output <name>.json`):
+  checkpoint (`run_index`), scene, clip, attempt, outcome, lives lost, frames, the
+  human's frames, the limit, `cleared` and `within_human_time`. The behavioural matrix
+  gains `clear_rate_within_human_time`.
+- **Why:** averages hide the attempts. The second score is the one that stays comparable
+  when the limit changes: with `--limit human` the two scores are equal.
+- **Handbook decision:** 0022, point 4.
+- **Flags:** none: the table and the key are additions, and no existing key changes.
+- **Files:** `mariha/eval/metrics.py`, `mariha/eval/__init__.py`, `scripts/evaluate.py`.
+- **Tested:** `mariha/eval/tests/test_attempts.py`; on three real scenes, every key that
+  was in the JSON keeps its value, the rates of the matrix equal those computed from the
+  table, and the two scores are equal with `--limit human`.
+- **Note:** read `clip_code` as text, or its leading zeros are lost.
+
 ## Left for later
 
 Each of these needs a decision in the study's handbook first.

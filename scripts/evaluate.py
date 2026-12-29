@@ -8,7 +8,8 @@ of the greedy policy and writes the result into a 2D matrix:
     returns_matrix[run_index][scene_id] = mean return
 
 Behavioral stats (clear rate, x-distance, score, deaths) are aggregated
-in a parallel ``behavioral_matrix``. Per-scene and per-run metadata are
+in a parallel ``behavioral_matrix``, and every attempt is a row of a table
+written next to the JSON (``eval_results_attempts.tsv``). Per-scene and per-run metadata are
 emitted alongside so downstream notebooks can derive whatever metric
 they need (AP / BWT / forgetting / first-exposure-vs-final / etc.).
 
@@ -32,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+import pandas as pd
 
 import mariha.rl  # noqa: F401 — registers all built-in agents
 from mariha.benchmark.config import _default_experiment_dir
@@ -41,7 +43,7 @@ from mariha.curriculum.sequences import HumanSequence
 from mariha.env.base import SCENARIOS_DIR
 from mariha.env.scenario_gen import load_metadata
 from mariha.eval.limits import human_attempts, limits_by_scene, scene_limits, with_limits
-from mariha.eval.metrics import build_run_metadata, build_scene_metadata
+from mariha.eval.metrics import attempt_rows, build_run_metadata, build_scene_metadata
 from mariha.eval.runner import eval_on_scene, find_task_checkpoints
 from mariha.utils.logging import EpochLogger
 
@@ -218,6 +220,7 @@ def main() -> None:
 
     returns_matrix: dict[str, dict[str, float]] = {}
     behavioral_matrix: dict[str, dict[str, dict]] = {}
+    attempts: list[dict] = []
 
     for ci, run_index in enumerate(checkpoint_indexes):
         ckpt_path = task_checkpoints[run_index]
@@ -239,7 +242,13 @@ def main() -> None:
                 scenarios_dir=SCENARIOS_DIR,
             )
             row_returns[scene_id] = float(mean_ret)
+            rows = attempt_rows(run_index, spec, eval_specs[scene_id].max_steps, stats)
+            attempts.extend(rows)
             row_behavioral[scene_id] = _aggregate_behavioral(stats)
+            if rows:
+                row_behavioral[scene_id]["clear_rate_within_human_time"] = float(
+                    np.mean([row["within_human_time"] for row in rows])
+                )
             logger.info(
                 "    [%3d/%3d] %s  return=%.2f  clear=%.0f%%",
                 si + 1, len(scenes_to_eval), scene_id,
@@ -282,7 +291,10 @@ def main() -> None:
     with open(out_path, "w") as fh:
         json.dump(results, fh, indent=2)
 
-    logger.info("Results saved to %s", out_path)
+    attempts_path = out_path.with_name(f"{out_path.stem}_attempts.tsv")
+    pd.DataFrame(attempts).to_csv(attempts_path, sep="\t", index=False)
+
+    logger.info("Results saved to %s and %s", out_path, attempts_path)
 
 
 if __name__ == "__main__":

@@ -12,13 +12,13 @@ derive whatever metric makes sense (per-scene learning curves,
 first-exposure-vs-final, discovery-vs-practice contrasts, etc.).
 
 This module exposes the per-scene and per-run metadata needed to
-interpret that matrix.
+interpret that matrix, and the table with one row per attempt behind it.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from typing import Dict, Iterable
+from typing import Dict, Iterable, List
 
 from mariha.curriculum.episode import EpisodeSpec
 
@@ -47,6 +47,42 @@ def build_scene_metadata(
     for scene_id, n in counts.items():
         out[scene_id]["n_clips_in_curriculum"] = int(n)
     return out
+
+
+def attempt_rows(
+    run_index: int,
+    spec: EpisodeSpec,
+    human_frames: int,
+    stats_list: Iterable[Dict],
+) -> List[Dict]:
+    """One row per attempt of a checkpoint at a scene, with both scores.
+
+    Args:
+        run_index: The checkpoint: index of the last run it was trained on.
+        spec: The episode spec that was played; its ``max_steps`` is the limit.
+        human_frames: Frames the human took on that clip.
+        stats_list: ``EpisodeStats.to_dict()`` of each attempt, in order.
+
+    Returns:
+        Rows whose ``cleared`` is the score within the limit, and whose
+        ``within_human_time`` is the score within the human's own time.
+    """
+    return [
+        {
+            "run_index": int(run_index),
+            "scene_id": spec.scene_id,
+            "clip_code": spec.clip_code,
+            "attempt": attempt,
+            "outcome": stats["outcome"],
+            "lives_lost": int(stats["lives_lost"]),
+            "frames": int(stats["steps"]),
+            "human_frames": int(human_frames),
+            "frame_limit": int(spec.max_steps),
+            "cleared": bool(stats["cleared"]),
+            "within_human_time": bool(stats["cleared"] and stats["steps"] <= human_frames),
+        }
+        for attempt, stats in enumerate(stats_list)
+    ]
 
 
 def build_run_metadata(
