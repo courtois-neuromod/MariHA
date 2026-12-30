@@ -131,6 +131,13 @@ def build_eval_parser() -> argparse.ArgumentParser:
              "mario.scenes. The recordings embed the start state of the human clip: "
              "keep them where that dataset may live. Nothing is recorded by default.",
     )
+    p.add_argument(
+        "--end_on_death",
+        action="store_true",
+        help="End an attempt at the first sign of a death (Mario is hit, or falls below "
+             "the screen), and never count it as cleared. By default it goes on until "
+             "the counter of lives drops, three or four seconds later.",
+    )
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--hidden_sizes", nargs="*", type=int, default=[])
     p.add_argument("--activation", default="tanh")
@@ -263,6 +270,7 @@ def main() -> None:
                 record_dir=(
                     Path(args.record_dir) / f"task-{run_index}" if args.record_dir else None
                 ),
+                end_on_death=args.end_on_death,
             )
             row_returns[scene_id] = float(mean_ret)
             rows = attempt_rows(
@@ -293,6 +301,7 @@ def main() -> None:
             "run_prefix": args.run_prefix,
             "n_episodes": args.n_episodes,
             "spawns": args.spawns,
+            "end_on_death": args.end_on_death,
             "limit": args.limit,
             "limit_quantile": args.limit_quantile if args.limit == "scene" else None,
             "limit_multiplier": args.limit_multiplier if args.limit == "scene" else None,

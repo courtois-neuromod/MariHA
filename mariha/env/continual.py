@@ -62,6 +62,7 @@ def make_scene_env(
     stimuli_path: Path = STIMULI_PATH,
     scenarios_dir: Path = SCENARIOS_DIR,
     record_dir: Path | None = None,
+    end_on_death: bool = False,
 ) -> TaskIdWrapper:
     """Build and return a fully-wrapped scene environment.
 
@@ -80,6 +81,8 @@ def make_scene_env(
         scenarios_dir: Override for the scenario files directory.
         record_dir: If set, enables stable-retro BK2 recording into this
             directory.  ``None`` (default) disables recording.
+        end_on_death: End an episode at the first sign of a death (see
+            ``SceneEnv``). ``False`` (default) waits for a life to be lost.
 
     Returns:
         A ``TaskIdWrapper``-wrapped env ready for the training loop.
@@ -91,6 +94,7 @@ def make_scene_env(
         stimuli_path=stimuli_path,
         scenarios_dir=scenarios_dir,
         record_dir=record_dir,
+        end_on_death=end_on_death,
     )
     env = ActionWrapper(env)
     env = FrameSkipWrapper(env, n_skip=4)

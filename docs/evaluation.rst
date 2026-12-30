@@ -67,6 +67,11 @@ set by ``--limit``:
 
 Limits differ between subjects: compare clear rates within a subject.
 
+By default a death ends the attempt when the counter of lives drops, three or
+four seconds after Mario is hit or falls: he can still reach the exit, or the
+limit, in between.  With ``--end_on_death`` the attempt ends at the first sign
+of the death and is not cleared.  See :func:`mariha.env.scene.death_sign`.
+
 Output
 ------
 
@@ -82,8 +87,8 @@ Results are saved to
    * - Key
      - Content
    * - ``metadata``
-     - The settings: subject, agent, CL method, run, episodes, spawns, limit, and how
-       many scenes, checkpoints and runs there are.
+     - The settings: subject, agent, CL method, run, episodes, spawns, limit,
+       ``end_on_death``, and how many scenes, checkpoints and runs there are.
    * - ``returns_matrix``
      - ``[run_index][scene_id]``: mean return over the attempts.
    * - ``behavioral_matrix``

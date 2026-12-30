@@ -85,6 +85,7 @@ def eval_on_scene(
     scenarios_dir: Path = SCENARIOS_DIR,
     run_id: Optional[str] = None,
     record_dir: Optional[Path] = None,
+    end_on_death: bool = False,
 ) -> Tuple[float, List[Dict]]:
     """Run the greedy policy on a single scene.
 
@@ -104,6 +105,8 @@ def eval_on_scene(
         record_dir: If set, every episode is recorded as one ``.bk2``, in
             ``{record_dir}/try-{n}/`` under the name of :func:`recording_name`.
             An existing recording is replaced. ``None`` (default) records nothing.
+        end_on_death: End an episode at the first sign of a death, instead of
+            when the counter of lives drops (default).
 
     Returns:
         A tuple ``(mean_return, stats_list)`` where ``stats_list`` is a list
@@ -132,6 +135,7 @@ def eval_on_scene(
         run_ids=run_ids,
         render_mode=render_mode,
         scenarios_dir=scenarios_dir,
+        end_on_death=end_on_death,
     )
 
     returns: List[float] = []

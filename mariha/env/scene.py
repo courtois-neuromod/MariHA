@@ -11,6 +11,10 @@ Episode termination conditions (whichever occurs first):
     - **Success** (``terminated=True``):  ``x_pos >= exit_point``
     - **Death**   (``terminated=True``):  lives decreased from the initial value
     - **Timeout** (``truncated=True``):   ``step_count >= max_steps``
+
+The counter of lives drops three or four seconds after Mario is hit or falls. With
+``end_on_death=True`` the episode ends at the first sign of the death instead
+(:func:`death_sign`), and a falling Mario cannot succeed.
 """
 
 from __future__ import annotations
@@ -71,6 +75,30 @@ class EpisodeStats:
 
 
 # ---------------------------------------------------------------------------
+# Death
+# ---------------------------------------------------------------------------
+
+# ``player_state`` while the death animation plays.
+DYING_STATE = 11
+# ``player_y_screen`` is 1 while Mario is on the screen, and more once he is below it.
+ON_SCREEN = 1
+
+
+def death_sign(info: dict[str, Any]) -> str | None:
+    """The first sign of a death in the game's variables, before a life is lost.
+
+    Returns:
+        ``'pit'`` when Mario is below the screen, ``'enemy'`` when the death
+        animation plays (whatever killed him), ``None`` when he is alive.
+    """
+    if int(info.get("player_y_screen", ON_SCREEN)) > ON_SCREEN:
+        return "pit"
+    if int(info.get("player_state", 0)) == DYING_STATE:
+        return "enemy"
+    return None
+
+
+# ---------------------------------------------------------------------------
 # SceneEnv
 # ---------------------------------------------------------------------------
 
@@ -91,6 +119,10 @@ class SceneEnv:
         scenarios_dir: Override for the scenario files directory.
         record_dir: If set, passed to ``MarioEnv`` to enable stable-retro
             BK2 recording.  ``None`` (default) disables recording.
+        end_on_death: End the episode at the first sign of a death
+            (:func:`death_sign`), which is never a success. The last ``info``
+            then has ``death_kind``. ``False`` (default) waits for a life to
+            be lost.
 
     Attributes:
         observation_space: Observation space of the underlying env.
@@ -106,9 +138,11 @@ class SceneEnv:
         stimuli_path: Path = STIMULI_PATH,
         scenarios_dir: Path = SCENARIOS_DIR,
         record_dir: Path | None = None,
+        end_on_death: bool = False,
     ) -> None:
         self.scene_id = scene_id
         self.exit_point = exit_point
+        self._end_on_death = end_on_death
 
         self._base = MarioEnv(
             scene_id=scene_id,
@@ -194,6 +228,9 @@ class SceneEnv:
         # --- Termination checks ---
         success = x_pos >= self.exit_point
         death = lives < self._initial_lives
+        sign = death_sign(info) if self._end_on_death else None
+        if self._end_on_death and (death or sign):
+            success, death = False, True
         timeout = self._step_count >= self._max_steps
 
         terminated = success or death
@@ -202,8 +239,13 @@ class SceneEnv:
         # --- Update running stats on terminal step ---
         if terminated or truncated:
             self._update_final_stats(info, success)
+            if self._end_on_death and death:
+                # The counter of lives has not dropped yet.
+                self.episode_stats.lives_lost = 1
 
         info = self._add_episode_info(info)
+        if self._end_on_death and (terminated or truncated):
+            info["death_kind"] = (sign or "enemy") if death else None
         return obs, reward, terminated, truncated, info
 
     def render(self) -> np.ndarray | None:

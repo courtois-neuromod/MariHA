@@ -115,6 +115,31 @@ There is one entry per change, added in the same commit as the change.
   depend on the sessions that are there. A scene with fewer clips than attempts uses some
   of them again. The agent is told the task of the scene's first clip in both cases.
 
+### 7. An attempt can end at the first sign of a death
+
+- **What:** with the option on, an episode ends as soon as the game shows that Mario is
+  dying (`player_state` is 11) or is below the screen (`player_y_screen` above 1), and
+  it is never a success. The last `info` gains `death_kind`: `pit` when Mario is below
+  the screen, `enemy` for any other death, `None` when he did not die.
+- **Why:** the counter of lives drops 170 to 260 frames after the death. The agent plays
+  on for nothing, a death close to the limit is taken for a timeout, and a Mario who
+  falls past the exit counts as having cleared the scene.
+- **Handbook decision:** 0028, proposed and not accepted yet.
+- **Flags:** `evaluate.py --end_on_death` (off by default); `end_on_death` in `SceneEnv`,
+  `make_scene_env` and `eval_on_scene`. The `metadata` of `eval_results.json` gains
+  `end_on_death`.
+- **Files:** `mariha/env/scene.py`, `mariha/env/continual.py`, `mariha/eval/runner.py`,
+  `scripts/evaluate.py`, `docs/evaluation.rst`.
+- **Tested:** `mariha/eval/tests/test_end_on_death.py`; on twelve real scenes with the
+  random agent, default flags give the same table of attempts, byte for byte, and the
+  same JSON but for the new key. The 354 recorded attempts of the models of
+  `mario-skills.baselines` (`pilot-03` and `pilot-04`) replay with the logged end and
+  number of frames when the option is off. When it is on, their 93 deaths all end
+  earlier, and 49 attempts logged as cleared or out of time become deaths. Played on
+  after the sign, all 49 lose a life.
+- **Note:** a clip that starts with Mario already below the screen (`w1l3s6` and
+  `w2l1s11`, first clip of sub-01) ends at its first step.
+
 ## Left for later
 
 Each of these needs a decision in the study's handbook first.
